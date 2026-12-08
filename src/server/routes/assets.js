@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../models/database');
 const { validateAssetUpdate } = require('../middleware/validation');
-const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 const { testConfig } = require('../config');
 
 // Get all assets with optional filters
@@ -92,10 +92,7 @@ router.post('/', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Valid title, description, and price are required' });
     }
 
-    const ownerId = req.user?.userId;
-    if (!ownerId) {
-      return res.status(401).json({ error: 'You are not allowed to create an asset as a guest' });
-    }
+    const ownerId = req.user.userId;
 
     const imageUrl = req.body.imageUrl || req.body.images?.[0] || '';
     const asset = db.createAsset({
