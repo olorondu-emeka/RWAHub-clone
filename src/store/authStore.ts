@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ethers } from 'ethers';
+import { getSignInError, signIn, type AuthApiUser } from '@/api/authApi';
 import deployed from '@/config/contracts.json';
 
 const PHAROS_DEVNET_CHAIN_ID = 50002;
@@ -240,6 +241,7 @@ interface User {
 interface AuthState {
   isAuthenticated: boolean;
   user: User | null;
+  token: string | null;
   loading: boolean;
   error: string | null;
   authModalOpen: boolean;
@@ -260,28 +262,30 @@ interface AuthState {
   clearError: () => void; // Added clearError to the interface
 }
 
-const mockUsers = [
-  {
-    id: '1',
-    email: 'demo@example.com',
-    password: 'password123',
-    name: 'Demo User',
+let authRequest: AbortController | null = null;
+
+function toUser(account: AuthApiUser): User {
+  return {
+    id: account.id,
+    email: typeof account.email === 'string' ? account.email : undefined,
+    name: typeof account.name === 'string' ? account.name : undefined,
     roles: {
-      isBuyer: true,
-      isSeller: false,
+      isBuyer: account.roles.includes('buyer'),
+      isSeller: account.roles.includes('seller'),
     },
     stats: {
-      totalPurchases: 0,
-      totalSales: 0,
+      totalPurchases: account.stats?.assetsBought ?? 0,
+      totalSales: account.stats?.assetsSold ?? 0,
     },
-  },
-];
+  };
+}
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       isAuthenticated: false,
       user: null,
+      token: null,
       loading: false,
       error: null,
       authModalOpen: false,
@@ -289,26 +293,34 @@ export const useAuthStore = create<AuthState>()(
       closeAuthModal: () => set({ authModalOpen: false }),
 
       login: async (email: string, password: string) => {
+        if (get().loading || get().isAuthenticated) {
+          return;
+        }
+
+        const request = new AbortController();
+        authRequest = request;
+        set({ loading: true, error: null });
+
         try {
-          set({ loading: true, error: null });
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          const user = mockUsers.find(
-            (u) => u.email === email && u.password === password
-          );
-          if (!user) {
-            throw new Error('Invalid email or password');
+          const { user, token } = await signIn(email.trim(), password, request.signal);
+          if (authRequest !== request) {
+            return;
           }
-          const { password: _, ...userData } = user;
+
           set({
             isAuthenticated: true,
-            user: userData as User,
-            loading: false,
+            token,
+            user: toUser(user),
           });
         } catch (error) {
-          set({
-            error: (error as Error).message,
-            loading: false,
-          });
+          if (authRequest === request) {
+            set({ error: getSignInError(error) });
+          }
+        } finally {
+          if (authRequest === request) {
+            authRequest = null;
+            set({ loading: false });
+          }
         }
       },
 
@@ -331,6 +343,7 @@ export const useAuthStore = create<AuthState>()(
           };
           set({
             isAuthenticated: true,
+            token: null,
             user: newUser,
             loading: false,
           });
@@ -343,6 +356,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: async () => {
+        authRequest?.abort();
+        authRequest = null;
         try {
           console.log('Starting logout process...');
           set({ loading: true, error: null });
@@ -354,6 +369,7 @@ export const useAuthStore = create<AuthState>()(
             console.log('No wallet connected, clearing state...');
             set({
               isAuthenticated: false,
+              token: null,
               user: null,
               error: null,
               loading: false,
@@ -611,6 +627,7 @@ export const useAuthStore = create<AuthState>()(
           activeEthereumProvider = null;
           set({
             isAuthenticated: false,
+            token: null,
             user: null,
             loading: false,
             error: null,
@@ -732,9 +749,10 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'auth-storage',
-      partialize: (state) => ({
-        isAuthenticated: state.isAuthenticated,
-        user: state.user,
+      // Keep existing local sessions; don't rehydrate an email session without its JWT.
+      partialize: ({ isAuthenticated, user, token }) => ({
+        isAuthenticated: !token && isAuthenticated,
+        user: token ? null : user,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {

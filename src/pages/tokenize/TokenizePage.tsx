@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/Button';
 import useIPFSUpload from "@/hooks/useIPFSUpload";
 import { useNotificationStore } from '@/store/notificationStore';
 import { toast } from 'react-hot-toast';
+import { toast as apiToast } from 'sonner';
 import { useMockDataStore } from '@/store/mockDataStore';
 import { useValidatorStore } from '@/store/validatorStore';
 import { useAuthStore } from '@/store/authStore';
 import { AssetCategory } from '@/types';
+import { AssetCreationUnauthorizedError } from '@/utils/apiAssets';
 import { createAssetOnChain, isOnChainConfigured } from '@/utils/onchain';
 
 interface FormData {
@@ -83,15 +85,19 @@ export default function TokenizePage() {
   });
 
   const handleSubmit = async () => {
+    const token = useAuthStore.getState().token;
     try {
       setStep(3); // Ensure we're on the final step
-      
-      // Show loading notification
+
       toast.loading(onChain ? 'Submitting asset on-chain...' : 'Saving demo asset...', {
         id: 'ipfs-upload'
       });
 
-      await uploadAssetsCreation(formData);
+      // Let the API reject a wallet-only session before any upload or transaction.
+      if (token) {
+        await uploadAssetsCreation(formData);
+      }
+
       const price = Number(formData.price) || 0;
       const category = (formData.category === 'jewels' ? 'jewelry' : formData.category) as AssetCategory;
       const imageUrl = formData.images[0]
@@ -100,7 +106,7 @@ export default function TokenizePage() {
 
       let tokenId = `demo-${Date.now()}`;
       let status: 'pending' | 'validated' = 'pending';
-      if (onChain) {
+      if (token && onChain) {
         const chainResult = await createAssetOnChain({
           title: formData.title || 'Untitled asset',
           description: formData.description || 'No description',
@@ -113,7 +119,7 @@ export default function TokenizePage() {
         }
       }
 
-      addAsset({
+      await addAsset({
         id: `user-${Date.now()}`,
         title: formData.title || 'Untitled asset',
         description: formData.description || 'No description',
@@ -140,9 +146,9 @@ export default function TokenizePage() {
         isVerified: status === 'validated',
         listingType: 'fixed',
         tokenId,
-      });
+      }, token);
 
-      toast.success(onChain ? 'Asset created on-chain' : 'Asset saved in demo mode', {
+      apiToast.success(onChain ? 'Asset created on-chain' : 'Asset saved in demo mode', {
         id: 'ipfs-upload'
       });
 
@@ -157,11 +163,17 @@ export default function TokenizePage() {
       navigate('/dashboard');
     } catch (error) {
       console.error('Submission error:', error);
-      
-      // Show error notification
-      toast.error('Failed to upload asset', {
-        id: 'ipfs-upload'
-      });
+      if (error instanceof AssetCreationUnauthorizedError) {
+        toast.dismiss('ipfs-upload');
+        apiToast.error(`401: ${error.message}`, {
+          id: 'asset-unauthorized',
+          description: 'Sign in with email to create an asset.'
+        });
+      } else {
+        toast.error('Failed to upload asset', {
+          id: 'ipfs-upload'
+        });
+      }
 
       addNotification({
         type: 'error',

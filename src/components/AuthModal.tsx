@@ -1,7 +1,8 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Wallet } from 'lucide-react';
 import { Button } from './ui/Button';
+import { Input } from './ui/input';
 import { useAuthStore } from '@/store/authStore';
 import { AnimatedLogo } from './AnimatedLogo';
 import { useNavigate } from 'react-router-dom';
@@ -12,7 +13,8 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { connectWallet, loading, error, clearError, isAuthenticated } = useAuthStore();
+  const { login, connectWallet, loading, error, clearError, isAuthenticated } = useAuthStore();
+  const [method, setMethod] = useState<'wallet' | 'email'>('wallet');
   const navigate = useNavigate();
 
   const goToDashboard = useCallback(() => {
@@ -51,11 +53,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
   // Handle Web3 wallet connection
   const handleWeb3Connect = async () => {
+    setMethod('wallet');
     clearError();
     const ok = await connectWallet();
     if (ok || useAuthStore.getState().isAuthenticated) {
       goToDashboard();
     }
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setMethod('email');
+    void login(String(fields.get('email') ?? ''), String(fields.get('password') ?? ''));
   };
 
   return (
@@ -108,15 +118,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                       id="modal-title"
                       className="text-[28px] font-bold text-blue-700"
                     >
-                      Connect Wallet
+                      Sign In
                     </h2>
                     <p className="text-base text-neutral-600">
-                      Connect your wallet to access the platform
+                      Connect your wallet or sign in with email.
                     </p>
                   </div>
 
                   {/* Form Content */}
-                  <div className="mt-8 space-y-5">
+                  <div className="mt-8">
                     <Button
                       fullWidth
                       disabled={loading}
@@ -125,27 +135,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                       onClick={handleWeb3Connect}
                       className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white"
                     >
-                      {loading ? 'Connecting...' : 'Continue with Wallet'}
+                      {loading && method === 'wallet' ? 'Connecting...' : 'Continue with Wallet'}
                     </Button>
-                    {error && (
-                      <div
-                        className="bg-red-50 border border-red-200 text-red-600 p-3 rounded-lg text-sm flex items-center justify-between"
-                        role="alert"
-                      >
-                        <span>{error}</span>
+                  </div>
+                  <form className="mt-5 space-y-5 border-t border-neutral-200 pt-5" onSubmit={handleSubmit}>
+                    <div className="space-y-2">
+                      <label htmlFor="auth-email" className="block text-sm font-medium">Email</label>
+                      <Input
+                        id="auth-email"
+                        name="email"
+                        type="email"
+                        autoComplete="username"
+                        required
+                        disabled={loading}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="auth-password" className="block text-sm font-medium">Password</label>
+                      <Input
+                        id="auth-password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        disabled={loading}
+                      />
+                    </div>
+                    <Button
+                      type="submit"
+                      fullWidth
+                      disabled={loading}
+                      className="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white"
+                    >
+                      {loading && method === 'email' ? 'Signing in...' : 'Sign In'}
+                    </Button>
+                  </form>
+                  {error && (
+                    <div
+                      className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600"
+                      role="alert"
+                    >
+                      <span>{error}</span>
+                      {method === 'wallet' && (
                         <button
                           type="button"
-                          onClick={() => {
-                            clearError();
-                            handleWeb3Connect();
-                          }}
-                          className="text-red-600 hover:text-red-800 font-medium"
+                          disabled={loading}
+                          onClick={handleWeb3Connect}
+                          className="font-medium text-red-600 hover:text-red-800"
                         >
                           Retry
                         </button>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </motion.div>
             </div>

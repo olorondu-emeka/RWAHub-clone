@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../models/database');
 const { validateAssetUpdate } = require('../middleware/validation');
-const { authenticateToken, optionalAuth } = require('../middleware/auth');
+const { authenticateToken } = require('../middleware/auth');
 const { testConfig } = require('../config');
 
 // Get all assets with optional filters
@@ -83,7 +83,7 @@ router.get('/:id', (req, res) => {
 });
 
 // Create new asset
-router.post('/', optionalAuth, (req, res) => {
+router.post('/', authenticateToken, (req, res) => {
   try {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
@@ -92,7 +92,13 @@ router.post('/', optionalAuth, (req, res) => {
       return res.status(400).json({ error: 'Valid title, description, and price are required' });
     }
 
-    const ownerId = req.user?.userId || req.body.owner?.id || 'guest';
+    const ownerId = req.user.userId;
+    
+    const existingUser = Array.from(db.users.values()).find(user => user.id === ownerId);
+    if (!existingUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     const imageUrl = req.body.imageUrl || req.body.images?.[0] || '';
     const asset = db.createAsset({
       title,
@@ -111,11 +117,11 @@ router.post('/', optionalAuth, (req, res) => {
         pricePerToken: priceAmount
       },
       listingType: req.body.listingType || 'fixed',
-      owner: req.body.owner || {
-        id: ownerId,
-        name: req.user?.email || 'Guest'
+      owner: {
+        id: existingUser.id,
+        name: existingUser.name
       },
-      ownerId,
+      ownerId: existingUser.id,
       status: req.body.status || 'pending',
       isVerified: Boolean(req.body.isVerified),
       tokenId: req.body.tokenId,

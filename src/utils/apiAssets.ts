@@ -43,7 +43,7 @@ export async function fetchAssetByIdFromApi(id: string) {
   return normalizeAsset(await response.json());
 }
 
-export async function createAssetOnApi(asset: any) {
+export async function createAssetOnApi(asset: any, token: string | null) {
   const description = String(asset.description || '');
   const payload = {
     title: asset.title,
@@ -65,11 +65,28 @@ export async function createAssetOnApi(asset: any) {
 
   const response = await fetch(`${API_BASE_URL}/assets`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(payload),
   });
+  if (response.status === 401) {
+    const body = await response.json().catch(() => null);
+    throw new AssetCreationUnauthorizedError(
+      typeof body?.error === 'string' ? body.error : 'Authentication required'
+    );
+  }
   if (!response.ok) {
     throw new Error('Failed to create asset');
   }
+
   return normalizeAsset(await response.json());
+}
+
+export class AssetCreationUnauthorizedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AssetCreationUnauthorizedError';
+  }
 }
