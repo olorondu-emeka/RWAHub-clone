@@ -148,7 +148,7 @@ export default function TokenizePage() {
         tokenId,
       }, token);
 
-      toast.success(onChain ? 'Asset created on-chain' : 'Asset saved in demo mode', {
+      apiToast.success(onChain ? 'Asset created on-chain' : 'Asset saved in demo mode', {
         id: 'ipfs-upload'
       });
 
