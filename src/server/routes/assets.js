@@ -93,7 +93,7 @@ router.post('/', authenticateToken, (req, res) => {
     }
 
     const ownerId = req.user.userId;
-
+    
     const existingUser = Array.from(db.users.values()).find(user => user.id === ownerId);
     if (!existingUser) {
       return res.status(404).json({ error: 'User not found' });
