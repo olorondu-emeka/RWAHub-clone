@@ -83,7 +83,7 @@ router.get('/:id', (req, res) => {
 });
 
 // Create new asset
-router.post('/', optionalAuth, (req, res) => {
+router.post('/', authenticateToken, (req, res) => {
   try {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
@@ -92,7 +92,11 @@ router.post('/', optionalAuth, (req, res) => {
       return res.status(400).json({ error: 'Valid title, description, and price are required' });
     }
 
-    const ownerId = req.user?.userId || req.body.owner?.id || 'guest';
+    const ownerId = req.user?.userId;
+    if (!ownerId) {
+      return res.status(401).json({ error: 'You are not allowed to create an asset as a guest' });
+    }
+
     const imageUrl = req.body.imageUrl || req.body.images?.[0] || '';
     const asset = db.createAsset({
       title,
@@ -111,9 +115,9 @@ router.post('/', optionalAuth, (req, res) => {
         pricePerToken: priceAmount
       },
       listingType: req.body.listingType || 'fixed',
-      owner: req.body.owner || {
+      owner: {
         id: ownerId,
-        name: req.user?.email || 'Guest'
+        name: req.user.name
       },
       ownerId,
       status: req.body.status || 'pending',
