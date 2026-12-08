@@ -94,6 +94,11 @@ router.post('/', authenticateToken, (req, res) => {
 
     const ownerId = req.user.userId;
 
+    const existingUser = Array.from(db.users.values()).find(user => user.id === ownerId);
+    if (!existingUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
     const imageUrl = req.body.imageUrl || req.body.images?.[0] || '';
     const asset = db.createAsset({
       title,
@@ -113,10 +118,10 @@ router.post('/', authenticateToken, (req, res) => {
       },
       listingType: req.body.listingType || 'fixed',
       owner: {
-        id: ownerId,
-        name: req.user.name
+        id: existingUser.id,
+        name: existingUser.name
       },
-      ownerId,
+      ownerId: existingUser.id,
       status: req.body.status || 'pending',
       isVerified: Boolean(req.body.isVerified),
       tokenId: req.body.tokenId,
